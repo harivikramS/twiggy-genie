@@ -11,6 +11,21 @@ Browser (index.html — warm-editorial 3-pane UI + Voice + Group View)
 
 Both REST (`/api/*`) and MCP (`/mcp`) call the exact same `core.py` functions, so there is one source of truth for auth, pricing, ETA, and guardrails.
 
+## Data Model
+
+Static seeded catalog (read-only, loaded from `data/` matching `twiggy_genie_v1` IDs):
+- **`restaurants` (`R001`–`R120`):** `id`, `name`, `city`, `cuisine`, `description` *(never exposed to LLM/clients)*, `lat`, `lng`, `rating`, `open_hours`, `is_open`, `price_band`.
+- **`dishes` (`D0001`–`D3000`):** `id`, `restaurant_id`, `name`, `veg_type` (`veg`/`egg`/`nonveg`), `jain_friendly`, `spice_level` (`1–5`), `allergens` (`list[str]`), `price`, `prep_minutes`, `rating`.
+
+Runtime state (persisted locally to `state.pkl`; single-worker demo store):
+- **`users[uid]`:** `{diet, allergens, city, budget, address, loc}`
+- **`accounts[email_lower]`:** `(salt, scrypt_hash, uid)`
+- **`tokens[token]`:** `uid`
+- **`carts[uid]`:** `{dish_id: qty}` *(single restaurant enforced)*
+- **`confirms[confirmation_id]`:** `(uid, cart_sha256, expires_at)` *(single use, 5-min TTL)*
+- **`orders[order_id]`:** `{uid, at, total, cancelled, restaurant_id, restaurant_name, items[]}`
+- **`groups[code]`:** `{code, host, name, city, items[]}` *(host diet/allergen rules enforced on every add)*
+
 ## Key Safety Decisions
 
 - **Confirmation ID in code:** `preview_order` mints a per-user, single-use `confirmation_id` bound to a SHA-256 digest of the cart and a 5-minute TTL. Any cart mutation invalidates it.
