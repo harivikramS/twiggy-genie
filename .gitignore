@@ -1,0 +1,6 @@
+state.pkl
+__pycache__/
+.env
+
+venv/
+.venv/
