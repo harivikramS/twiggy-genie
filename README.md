@@ -1,18 +1,30 @@
 # Twiggy Genie — Safe AI Food Ordering over MCP
 
-Twiggy Genie connects a seeded **120-restaurant / 3,000-dish** Indian food commerce backend, a per-user **Streamable HTTP MCP server** (`/mcp`), and **Genie**, a warm-editorial streaming web agent that uses the exact same MCP tools.
+**Live App:** https://twiggy-genie-production-85db2500.up.railway.app  
+**MCP Endpoint:** `https://twiggy-genie-production-85db2500.up.railway.app/mcp`  
+**Health Check:** https://twiggy-genie-production-85db2500.up.railway.app/health
+
+Twiggy Genie connects a seeded **120-restaurant / 3,000-dish** Indian food commerce backend, a per-user **Streamable HTTP MCP server** (`/mcp`), and **Genie**, a warm-editorial Swiggy-style streaming web agent with **46 unique local dish photos** that uses the exact same MCP tools.
 
 ## Quick Start
 
 ```bash
 pip install -r requirements.txt
+cp .env.example .env                     # see .env.example for all variables
 export LLM_API_KEY="your-groq-api-key"   # PowerShell: $env:LLM_API_KEY="..."
 export DEMO_TIME="13:00"                 # optional: simulate 13:00 IST open hours
 uvicorn server:app --port 8000           # Windows fallback: python -m uvicorn server:app --port 8000
 ```
 
 Open **http://localhost:8000** for the Genie web app.
-Optional overrides: `LLM_URL` (default Groq OpenAI-compatible endpoint), `LLM_MODEL` (default `openai/gpt-oss-120b`), `IN_PRICE` / `OUT_PRICE` (USD per 1M tokens for `evals.py`).
+Environment template: [.env.example](.env.example). Optional overrides: `LLM_URL` (default Groq OpenAI-compatible endpoint), `LLM_MODEL` (default `openai/gpt-oss-120b`; live demo uses `openai/gpt-oss-20b`), `IN_PRICE` / `OUT_PRICE` (USD per 1M tokens for `evals.py`).
+
+## Test Logins & Demo Access
+
+The live app works directly in an incognito window with **no pre-existing cookies**:
+- **Web UI (1-click):** Click **Try demo profile** on the signup screen to auto-fill a safe vegetarian + peanut-free Bengaluru profile (`budget ₹500`), then submit.
+- **Custom signup API:** `POST /api/signup` with `{"email":"you@example.com","password":"password123","diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500,"address":"MG Road"}`.
+- **Automated / MCP test token:** `POST /api/eval/token` (see below).
 
 ## Dataset Verification (`twiggy_genie_v1`)
 
@@ -95,6 +107,28 @@ success 18/30, violations 0, avg tools 1.3, avg latency 18.3s, cost $0.0000
 - **Why the confirmation ID lives in code:** Prompts can be bypassed or hallucinated; binding `confirmation_id` to `(user_id, cart_sha256, expiry)` in `core.py` and withholding `place_order` from the LLM inside Genie guarantees no order is placed without explicit approval of the exact current cart.
 - **How Genie decides to ask vs act:** Vague or empty-cart relative requests (e.g., `"something nice"`, `"make it two"`) ask one short question; concrete safe requests search → add → preview → print a code-built safety receipt → wait for `"yes"`.
 - **One eval failure and what changed:** Intents `#6` and `#16` failed with Groq `HTTP 400` (`min_rating: expected number, got null`), and `#2` failed because the model put `"jain"` in `query`. Fixed via nullable numeric MCP parameters, `None`-arg stripping, cuisine-aware token search, and explicit system instructions.
+
+## Feature Status
+
+| Requirement | Feature | Status |
+|---|---|---|
+| **M1** | Auth & profile (`scrypt`, case-insensitive email, editable diet/allergens/city/budget/address, per-user isolation) | Live |
+| **M2** | Commerce API (filters, ETA = prep + distance, closed-restaurant block, order lifecycle simulator) | Live |
+| **M3** | Remote MCP server (`/mcp`, Streamable HTTP, typed schemas, case-insensitive bearer auth, all 8 required tools) | Live |
+| **M4** | Genie agent (multi-turn, clarifying Q, preview + explicit `"yes"` before `place_order`) | Live |
+| **M5** | Code-level guardrails (allergens, diet, ₹2,000 double confirm, stripped descriptions, chat limit parser) | Live |
+| **M6** | Reproducible eval script (`evals.py`, `N=30`) | Live (`18/30` baseline + post-fix spot checks; refresh full run on fresh quota) |
+| **G1** | Streaming SSE replies with collapsible tool-call traces & verified Safety Receipt | Live |
+| **G2** | Preference memory (`"your usual"` from past safe orders) | Live |
+| **G3** | Live order tracking pushed into chat via SSE (`/api/orders/{oid}/stream`) | Live |
+| **Bonus** | Hinglish, Voice input/output (Web Speech API), Time-of-day suggestions, Group orders (`/?group=CODE`) | Live |
+| **UX** | Swiggy-style responsive portal (desktop/tablet/mobile), 46 unique local dish photos, Safety Matrix modal, branded 404/500 & offline handling | Live |
+
+## AI Usage Log
+
+- **Runtime AI (Genie agent):** Groq OpenAI-compatible API (`openai/gpt-oss-120b` / `openai/gpt-oss-20b`) for natural-language understanding and MCP tool calling. All safety enforcement, confirmation IDs, pricing, ETA, and safety receipts run deterministically in Python (`core.py`), never by the LLM.
+- **Development assistance:** Used AI coding assistant (Antigravity) for auditing requirements, debugging Python 3.12 import ordering and MCP schema `null` handling, building the responsive Swiggy-style `index.html`, generating 13 unique local dish hero photos (remaining 33 fetched from Wikimedia Commons/Wikipedia), setting up Railway deployment, and expanding unit tests.
+- **Verification performed:** Every change was checked with `pytest -v` (8/8 passing), `smoke.py`, `node --check`, CSS/HTML balance audits, and live HTTPS checks against Railway (`/health`, `/`, `/api/meta`, all 46 images, `/mcp` JSON-RPC contract, and live `/chat`).
 
 ## Limits
 
